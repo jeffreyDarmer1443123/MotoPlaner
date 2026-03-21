@@ -177,7 +177,7 @@ export class RouteStore {
 		}
 	}
 
-	addWaypoint(lat: number, lng: number): void {
+	addWaypoint(lat: number, lng: number, name?: string): void {
 		if (!this.routeDoc) return;
 
 		const id = uuidv4();
@@ -207,7 +207,7 @@ export class RouteStore {
 			lat,
 			lng,
 			type,
-			name: `Wegpunkt ${count + 1}`,
+			name: name ? sanitize(name) : `Wegpunkt ${count + 1}`,
 			notes: ''
 		};
 

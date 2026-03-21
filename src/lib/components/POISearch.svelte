@@ -6,7 +6,6 @@
 		type OverpassPOI
 	} from '$lib/services/pois';
 	import { routeStore } from '$lib/stores/route-store.svelte';
-	import type { POIType } from '$lib/types';
 
 	let {
 		map,
@@ -99,14 +98,8 @@
 		}
 	}
 
-	function addPOI(poi: OverpassPOI) {
-		routeStore.addPOI({
-			lat: poi.lat,
-			lng: poi.lng,
-			type: poi.type as POIType,
-			name: poi.name,
-			notes: ''
-		});
+	function addToRoute(poi: OverpassPOI) {
+		routeStore.addWaypoint(poi.lat, poi.lng, poi.name);
 	}
 
 	function formatDistance(km: number): string {
@@ -139,13 +132,16 @@
 	});
 
 	// Re-search when route segments change (if types active)
-	let prevSegmentCount = 0;
+	let prevSegmentHash = '';
 	$effect(() => {
-		const segCount = routeStore.segments.length;
+		const segs = routeStore.segments;
 		const hasActiveTypes = activeTypes.size > 0;
 
-		if (hasActiveTypes && segCount > 0 && segCount !== prevSegmentCount) {
-			prevSegmentCount = segCount;
+		// Build a hash from segment count + total geometry points to detect real changes
+		const hash = segs.map((s) => s.geometry.length).join(',');
+
+		if (hasActiveTypes && segs.length > 0 && hash !== prevSegmentHash) {
+			prevSegmentHash = hash;
 			if (moveendTimer) clearTimeout(moveendTimer);
 			moveendTimer = setTimeout(() => doSearch(), 1000);
 		}
@@ -202,7 +198,7 @@
 								</span>
 							{/if}
 						</div>
-						<button class="poi-add" onclick={() => addPOI(poi)} title="Zur Route hinzufuegen">
+						<button class="poi-add" onclick={() => addToRoute(poi)} title="Zur Route hinzufuegen">
 							+
 						</button>
 					</li>

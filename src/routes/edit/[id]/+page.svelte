@@ -135,9 +135,13 @@
 				iconAnchor: [14, 14]
 			});
 
+			const distLabel =
+				poi.distanceFromStart != null
+					? ` (${poi.distanceFromStart < 1 ? Math.round(poi.distanceFromStart * 1000) + ' m' : poi.distanceFromStart.toFixed(1) + ' km'})`
+					: '';
 			const marker = L.marker([poi.lat, poi.lng], { icon })
 				.addTo(editorMap)
-				.bindTooltip(sanitize(poi.name), { direction: 'top', offset: [0, -16] });
+				.bindTooltip(sanitize(poi.name) + distLabel, { direction: 'top', offset: [0, -16] });
 
 			poiMarkers.push(marker);
 		}
