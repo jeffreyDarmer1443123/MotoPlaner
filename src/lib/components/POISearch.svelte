@@ -59,7 +59,9 @@
 
 		const myGen = ++searchGen;
 		const types = Array.from(activeTypes);
-		const segments = routeStore.segments;
+		// Read segments snapshot synchronously before any await
+		const segments = [...routeStore.segments];
+		const hasRoute = segments.length > 0 && segments.some((s) => s.geometry.length > 0);
 
 		isSearching = true;
 		searchError = null;
@@ -67,11 +69,11 @@
 		try {
 			let data: OverpassPOI[];
 
-			if (segments.length > 0 && segments.some((s) => s.geometry.length > 0)) {
-				// Search along the route (5km corridor)
+			if (hasRoute) {
+				// Search along the route (5km corridor) — returns POIs with distanceFromStart
 				data = await searchPOIsAlongRoute(segments, types, 5);
 			} else {
-				// No route yet - fall back to map viewport search
+				// No route yet — fall back to map viewport search
 				const leafletBounds = map.getBounds();
 				const bounds = {
 					south: leafletBounds.getSouth(),
@@ -99,7 +101,8 @@
 	}
 
 	function addToRoute(poi: OverpassPOI) {
-		routeStore.addWaypoint(poi.lat, poi.lng, poi.name);
+		// Insert at the correct position along the route
+		routeStore.insertWaypointAlongRoute(poi.lat, poi.lng, poi.name);
 	}
 
 	function formatDistance(km: number): string {

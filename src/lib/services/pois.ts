@@ -45,33 +45,49 @@ export async function searchPOIsAlongRoute(
 
 	if (allPoints.length === 0) return [];
 
-	// Build a bounding box around the route with corridor padding
-	const corridorDeg = corridorKm / 111; // rough km to degrees
-	let south = Infinity,
-		north = -Infinity,
-		west = Infinity,
-		east = -Infinity;
+	// Build bounding boxes along the route in chunks to avoid huge Overpass queries
+	const corridorDeg = corridorKm / 111;
+	const chunkSize = 200; // points per chunk
+	const bboxes: string[] = [];
 
-	for (const [lat, lng] of allPoints) {
-		if (lat < south) south = lat;
-		if (lat > north) north = lat;
-		if (lng < west) west = lng;
-		if (lng > east) east = lng;
+	for (let start = 0; start < allPoints.length; start += chunkSize) {
+		const chunk = allPoints.slice(start, start + chunkSize);
+		let south = Infinity,
+			north = -Infinity,
+			west = Infinity,
+			east = -Infinity;
+
+		for (const [lat, lng] of chunk) {
+			if (lat < south) south = lat;
+			if (lat > north) north = lat;
+			if (lng < west) west = lng;
+			if (lng > east) east = lng;
+		}
+
+		bboxes.push(`${south - corridorDeg},${west - corridorDeg},${north + corridorDeg},${east + corridorDeg}`);
 	}
 
-	south -= corridorDeg;
-	north += corridorDeg;
-	west -= corridorDeg;
-	east += corridorDeg;
+	// If only one small bbox, use a single query. Otherwise merge into one query with union.
+	const allQueries: string[] = [];
+	for (const bbox of bboxes) {
+		allQueries.push(...buildQueries(types, bbox));
+	}
 
-	const bbox = `${south},${west},${north},${east}`;
-	const queries = buildQueries(types, bbox);
-	if (queries.length === 0) return [];
+	if (allQueries.length === 0) return [];
 
-	const pois = await executeOverpass(queries);
+	const pois = await executeOverpass(allQueries);
+
+	// Deduplicate POIs by lat/lng (multiple chunks can overlap)
+	const seen = new Set<string>();
+	const uniquePois = pois.filter((poi) => {
+		const key = `${poi.lat.toFixed(6)},${poi.lng.toFixed(6)}`;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 
 	// Filter POIs to only those within the corridor of the route
-	const nearRoute = pois.filter((poi) => {
+	const nearRoute = uniquePois.filter((poi) => {
 		const dist = minDistanceToRoute(poi.lat, poi.lng, allPoints);
 		return dist <= corridorKm;
 	});

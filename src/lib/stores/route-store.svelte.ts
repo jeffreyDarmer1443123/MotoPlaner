@@ -215,6 +215,55 @@ export class RouteStore {
 		this.touchUpdated();
 	}
 
+	/**
+	 * Insert a waypoint at the position along the route where it fits best.
+	 * Finds the segment closest to the given point and inserts between those waypoints.
+	 */
+	insertWaypointAlongRoute(lat: number, lng: number, name?: string): void {
+		if (!this.routeDoc) return;
+
+		const count = this.routeDoc.waypoints.length;
+		if (count < 2 || this.segments.length === 0) {
+			// Not enough waypoints for a route — just append
+			this.addWaypoint(lat, lng, name);
+			return;
+		}
+
+		// Find which segment is closest to the new point
+		let bestSegIdx = 0;
+		let bestDist = Infinity;
+
+		for (let s = 0; s < this.segments.length; s++) {
+			const seg = this.segments[s];
+			for (const [pLat, pLng] of seg.geometry) {
+				const d = Math.sqrt((lat - pLat) ** 2 + (lng - pLng) ** 2);
+				if (d < bestDist) {
+					bestDist = d;
+					bestSegIdx = s;
+				}
+			}
+		}
+
+		// Insert after the "from" waypoint of that segment (= index bestSegIdx + 1)
+		const insertIdx = bestSegIdx + 1;
+
+		const id = uuidv4();
+		const waypoint: Waypoint = {
+			id,
+			lat,
+			lng,
+			type: 'via',
+			name: name ? sanitize(name) : `Wegpunkt ${count + 1}`,
+			notes: ''
+		};
+
+		this.routeDoc.doc.transact(() => {
+			this.routeDoc!.waypoints.insert(insertIdx, [waypoint]);
+		});
+
+		this.touchUpdated();
+	}
+
 	moveWaypoint(id: string, lat: number, lng: number): void {
 		if (!this.routeDoc) return;
 
