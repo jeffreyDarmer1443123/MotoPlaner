@@ -31,7 +31,7 @@ async function calculateRouteOSRM(
 	waypoints: { lat: number; lng: number }[]
 ): Promise<RouteSegment[]> {
 	const coords = waypoints.map((wp) => `${wp.lng},${wp.lat}`).join(';');
-	const url = `${OSRM_BASE}${coords}?overview=full&geometries=geojson&steps=false`;
+	const url = `${OSRM_BASE}${coords}?overview=full&geometries=geojson&steps=true`;
 
 	let response: Response;
 	try {
@@ -68,12 +68,24 @@ async function calculateRouteOSRM(
 
 	for (let i = 0; i < route.legs.length; i++) {
 		const leg = route.legs[i];
-		const legGeometry = extractLegGeometry(route.geometry.coordinates, waypoints, i);
+		// Build leg geometry from step geometries (accurate per-leg splitting)
+		const legCoords: [number, number][] = [];
+		if (leg.steps) {
+			for (const step of leg.steps) {
+				if (step.geometry?.coordinates) {
+					for (let j = 0; j < step.geometry.coordinates.length; j++) {
+						// Skip first point of subsequent steps to avoid duplicates
+						if (legCoords.length > 0 && j === 0) continue;
+						legCoords.push(step.geometry.coordinates[j]);
+					}
+				}
+			}
+		}
 
 		segments.push({
 			fromWaypointId: '',
 			toWaypointId: '',
-			geometry: legGeometry.map(
+			geometry: legCoords.map(
 				(coord: [number, number]) => [coord[1], coord[0]] as [number, number]
 			),
 			distance: leg.distance / 1000,
@@ -201,37 +213,33 @@ function decodePolyline6(encoded: string): [number, number][] {
 	return coords;
 }
 
-// ---------- Helpers ----------
-
-function extractLegGeometry(
-	fullCoords: [number, number][],
-	waypoints: { lat: number; lng: number }[],
-	legIndex: number
-): [number, number][] {
-	if (waypoints.length === 2) {
-		return fullCoords;
-	}
-
-	const totalLegs = waypoints.length - 1;
-	const coordsPerLeg = Math.floor(fullCoords.length / totalLegs);
-	const startIdx = legIndex * coordsPerLeg;
-	const endIdx =
-		legIndex === totalLegs - 1 ? fullCoords.length : (legIndex + 1) * coordsPerLeg + 1;
-
-	return fullCoords.slice(startIdx, endIdx);
-}
-
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingReject: ((reason?: any) => void) | null = null;
+
+export class DebounceCancelledError extends Error {
+	constructor() {
+		super('Debounce cancelled');
+		this.name = 'DebounceCancelledError';
+	}
+}
 
 export function debouncedCalculateRoute(
 	waypoints: { lat: number; lng: number }[],
 	options?: { avoidHighways?: boolean }
 ): Promise<RouteSegment[]> {
+	// Reject the previous pending promise so it doesn't hang
+	if (pendingReject) {
+		pendingReject(new DebounceCancelledError());
+		pendingReject = null;
+	}
+	if (debounceTimer) {
+		clearTimeout(debounceTimer);
+	}
+
 	return new Promise((resolve, reject) => {
-		if (debounceTimer) {
-			clearTimeout(debounceTimer);
-		}
+		pendingReject = reject;
 		debounceTimer = setTimeout(async () => {
+			pendingReject = null;
 			try {
 				const result = await calculateRoute(waypoints, options);
 				resolve(result);

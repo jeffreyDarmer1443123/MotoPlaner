@@ -53,7 +53,9 @@ export function importGPX(
 	gpxString: string
 ): { name: string; waypoints: Array<{ lat: number; lng: number; name: string }> } {
 	const parser = new DOMParser();
-	const doc = parser.parseFromString(gpxString, 'text/xml');
+	// Strip namespace to allow simple querySelector calls on namespace-qualified GPX files
+	const stripped = gpxString.replace(/\s+xmlns\s*=\s*"[^"]*"/g, '');
+	const doc = parser.parseFromString(stripped, 'text/xml');
 
 	// Get route name
 	const nameEl = doc.querySelector('metadata > name') || doc.querySelector('trk > name');

@@ -3,6 +3,7 @@
 	import L from 'leaflet';
 	import Map from './Map.svelte';
 	import { routeStore } from '$lib/stores/route-store.svelte';
+	import { sanitize } from '$lib/services/sanitize';
 	import type { Waypoint } from '$lib/types';
 
 	let { mapInstance = $bindable(null) }: { mapInstance?: L.Map | null } = $props();
@@ -99,7 +100,7 @@
 				});
 
 				// Tooltip with name
-				marker.bindTooltip(wp.name, {
+				marker.bindTooltip(sanitize(wp.name), {
 					direction: 'top',
 					offset: [0, -16]
 				});

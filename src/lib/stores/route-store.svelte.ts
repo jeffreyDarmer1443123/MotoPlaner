@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { Waypoint, POI, RouteMeta, RouteSegment } from '$lib/types';
 import { createRouteDoc, initializeNewRoute, type RouteDoc } from '$lib/collaboration/yjs-doc';
-import { debouncedCalculateRoute, RateLimitError } from '$lib/services/routing';
+import { debouncedCalculateRoute, RateLimitError, DebounceCancelledError } from '$lib/services/routing';
 import { sanitize } from '$lib/services/sanitize';
 
 function assignWaypointTypes(waypoints: Waypoint[]): Waypoint[] {
@@ -162,6 +162,10 @@ export class RouteStore {
 
 			this.segments = newSegments;
 		} catch (err) {
+			// Debounce cancelled — a newer calculation is already pending, don't touch state
+			if (err instanceof DebounceCancelledError) {
+				return;
+			}
 			if (err instanceof RateLimitError) {
 				this.routeError = err.message;
 			} else {

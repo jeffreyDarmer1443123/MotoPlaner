@@ -10,6 +10,7 @@
 	import RouteSettings from '$lib/components/RouteSettings.svelte';
 	import POISearch from '$lib/components/POISearch.svelte';
 	import L from 'leaflet';
+	import { sanitize } from '$lib/services/sanitize';
 	import { routeStore } from '$lib/stores/route-store.svelte';
 	import { connectToRoom, type CollabProvider, type ConnectionStatus as ConnStatus } from '$lib/collaboration/webrtc-provider';
 	import { AwarenessManager } from '$lib/collaboration/awareness';
@@ -136,7 +137,7 @@
 
 			const marker = L.marker([poi.lat, poi.lng], { icon })
 				.addTo(editorMap)
-				.bindTooltip(poi.name, { direction: 'top', offset: [0, -16] });
+				.bindTooltip(sanitize(poi.name), { direction: 'top', offset: [0, -16] });
 
 			poiMarkers.push(marker);
 		}
